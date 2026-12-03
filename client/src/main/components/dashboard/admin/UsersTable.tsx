@@ -431,7 +431,7 @@ export function UsersTable(): JSX.Element {
                     <table className="min-w-full">
                         <thead>
                             <tr className="border-b border-gray-100">
-                                {['User', 'Phone', 'Role', 'Verified', ''].map(h => (
+                                {['User', 'Organization', 'ID', 'Phone', 'Role', 'Verified', 'Status', ''].map(h => (
                                     <th key={h} className="px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-widest text-gray-400">
                                         {h}
                                     </th>
