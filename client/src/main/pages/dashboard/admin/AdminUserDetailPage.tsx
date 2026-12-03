@@ -1222,7 +1222,15 @@ export const AdminUserDetailPage: React.FC = () => {
                                                 </td>
 
                                                 <td className="px-5 py-3.5 whitespace-nowrap">
-                                                    <p className="text-xs font-semibold text-gray-800">{p.payment_method}</p>
+                                                    <p className="text-xs font-semibold text-gray-800">
+                                                        {p.payment_method === 'BANGLA_QR'
+                                                            ? 'Bangla QR'
+                                                            : p.payment_method === 'BKASH'
+                                                                ? 'bKash'
+                                                                : p.payment_method === 'PROMO'
+                                                                    ? 'Promo code'
+                                                                    : p.payment_method}
+                                                    </p>
                                                     <p className="text-[11px] text-gray-400">{p.sender_number || '—'}</p>
                                                 </td>
 

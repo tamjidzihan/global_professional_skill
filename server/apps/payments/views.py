@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.core.mail import send_mail
 from django.conf import settings
 
-from .models import Payment, PaymentStatus, PromoCode
+from .models import Payment, PaymentMethod, PaymentStatus, PromoCode
 from .serializers import (
     PaymentSerializer,
     PaymentCreateSerializer,
@@ -151,13 +151,22 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 )
 
         is_promo_enrollment = bool(promo and amount_to_charge == Decimal("0.00"))
-        if not is_promo_enrollment and (
-            not serializer.validated_data.get("transaction_id")
-            or not serializer.validated_data.get("sender_number")
-        ):
-            raise ValidationError({
-                "payment_details": "Transaction ID and sender number are required when an amount is due."
-            })
+        payment_method = serializer.validated_data.get("payment_method")
+        if not is_promo_enrollment:
+            missing_details = {}
+            if not serializer.validated_data.get("transaction_id"):
+                missing_details["transaction_id"] = (
+                    "A transaction or reference ID is required."
+                )
+            if (
+                payment_method == PaymentMethod.BKASH
+                and not serializer.validated_data.get("sender_number")
+            ):
+                missing_details["sender_number"] = (
+                    "A sender number is required for bKash payments."
+                )
+            if missing_details:
+                raise ValidationError(missing_details)
 
         payment_data = {
             "user": request.user,
@@ -171,7 +180,10 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 "sender_number": None,
             })
         else:
-            payment_data["status"] = PaymentStatus.PENDING
+            payment_data.update({
+                "status": PaymentStatus.PENDING,
+                "payment_method": payment_method,
+            })
 
         payment = serializer.save(**payment_data)
 

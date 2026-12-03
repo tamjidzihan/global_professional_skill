@@ -19,6 +19,7 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
         fields = [
             'bkash_merchant_number', 
             'bkash_qr_code',
+            'bangla_qr_code',
             'quiz_pass_percentage',
             'greenweb_sms_token',
             'campus_tour_video',
@@ -29,6 +30,19 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
             'album_subtext',
             'updated_at'
         ]
+
+    def validate_bangla_qr_code(self, image):
+        if image.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError("Bangla QR images must be 5 MB or smaller.")
+        image.seek(0)
+        with PillowImage.open(image) as decoded_image:
+            width, height = decoded_image.size
+            if width > 6000 or height > 6000:
+                raise serializers.ValidationError(
+                    "Bangla QR images cannot exceed 6000 pixels in either dimension."
+                )
+        image.seek(0)
+        return image
 
     def to_representation(self, instance):
         representation = super().to_representation(instance)

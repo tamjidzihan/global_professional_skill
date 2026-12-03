@@ -65,7 +65,13 @@ function PendingPaymentCard({ payment }: { payment: any }) {
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-gray-500">
                         <span>Method:</span>
-                        <span className="text-gray-700">{payment.payment_method}</span>
+                        <span className="text-gray-700">
+                            {payment.payment_method === 'BANGLA_QR'
+                                ? 'Bangla QR'
+                                : payment.payment_method === 'BKASH'
+                                    ? 'bKash'
+                                    : payment.payment_method}
+                        </span>
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-gray-500">
                         <span>TrxID:</span>

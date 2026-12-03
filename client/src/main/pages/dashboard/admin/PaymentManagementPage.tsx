@@ -58,14 +58,22 @@ function PaymentDrawer({
     const Icon = cfg.icon;
 
     const promoCode = payment.metadata?.promo_code;
+    const isBanglaQrPayment = payment.payment_method === 'BANGLA_QR';
+    const paymentMethodLabel = isBanglaQrPayment
+        ? 'Bangla QR'
+        : payment.payment_method === 'BKASH'
+            ? 'bKash'
+            : payment.payment_method === 'PROMO'
+                ? 'Promo code'
+                : payment.payment_method;
     const originalPrice = payment.metadata?.original_price || payment.course_price;
     const discountPercentage = payment.metadata?.discount_percentage;
     const discountAmount = payment.metadata?.discount_amount;
 
     const rows = [
         { label: 'Student Email', value: payment.user_email },
-        { label: 'Sender Number', value: payment.sender_number },
-        { label: 'Payment Method', value: payment.payment_method },
+        { label: isBanglaQrPayment ? 'Payer Number' : 'Sender Number', value: payment.sender_number || 'Not provided' },
+        { label: 'Payment Method', value: paymentMethodLabel },
         { label: 'Course', value: payment.course_title },
         ...(originalPrice && promoCode
             ? [{ label: 'Original Course Price', value: `TK. ${parseFloat(String(originalPrice)).toLocaleString()}` }]
@@ -110,7 +118,9 @@ function PaymentDrawer({
 
                     {/* TrxID highlight */}
                     <div className="bg-violet-50 border border-violet-100 rounded-xl p-4">
-                        <p className="text-[10px] font-semibold uppercase tracking-widest text-violet-500 mb-1">Transaction ID</p>
+                        <p className="text-[10px] font-semibold uppercase tracking-widest text-violet-500 mb-1">
+                            {isBanglaQrPayment ? 'Transaction / Reference ID' : 'Transaction ID'}
+                        </p>
                         <p className="text-2xl font-black text-violet-900 font-mono tracking-widest">{payment.transaction_id}</p>
                     </div>
 
@@ -174,12 +184,20 @@ function PaymentDrawer({
                             <div>
                                 <p className="text-xs font-bold text-amber-800 mb-2">Verification Instructions</p>
                                 <ol className="space-y-1.5 list-decimal list-inside">
-                                    {[
-                                        'Login to bKash Merchant Panel / Check SMS.',
-                                        'Verify the TrxID and Amount match exactly.',
-                                        'Check that Sender Number matches the statement.',
-                                        'Approve only if everything is 100% correct.',
-                                    ].map(step => (
+                                    {(isBanglaQrPayment
+                                        ? [
+                                            'Check the Bangla QR/acquirer settlement records.',
+                                            'Match the reference ID and exact amount.',
+                                            'Use the payer number if supplied as an additional check.',
+                                            'Approve only after confirming the settlement.',
+                                        ]
+                                        : [
+                                            'Login to the bKash Merchant Panel or check the merchant SMS.',
+                                            'Verify the TrxID and amount match exactly.',
+                                            'Check that the sender number matches the statement.',
+                                            'Approve only after confirming the payment.',
+                                        ]
+                                    ).map(step => (
                                         <li key={step} className="text-xs text-amber-700 leading-snug">{step}</li>
                                     ))}
                                 </ol>

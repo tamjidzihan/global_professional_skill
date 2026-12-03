@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Payment, PaymentStatus, PromoCode
+from .models import Payment, PaymentMethod, PaymentStatus, PromoCode
 from apps.courses.models import Course
 
 
@@ -60,6 +60,13 @@ class PaymentSerializer(serializers.ModelSerializer):
 class PaymentCreateSerializer(serializers.ModelSerializer):
     """Serializer for creating a Payment (Order)."""
     promo_code = serializers.CharField(required=False, allow_blank=True, write_only=True)
+    payment_method = serializers.ChoiceField(
+        choices=[
+            (PaymentMethod.BKASH, PaymentMethod.BKASH.label),
+            (PaymentMethod.BANGLA_QR, PaymentMethod.BANGLA_QR.label),
+        ],
+        required=True,
+    )
 
     class Meta:
         model = Payment
@@ -92,10 +99,21 @@ class PaymentCreateSerializer(serializers.ModelSerializer):
         if not value:
             return value
 
-        # Check if transaction ID already exists
         if Payment.objects.filter(transaction_id=value).exists():
             raise serializers.ValidationError("This Transaction ID has already been submitted.")
-            
+
+        return value
+
+    def validate_payment_method(self, value):
+        if value not in (PaymentMethod.BKASH, PaymentMethod.BANGLA_QR):
+            raise serializers.ValidationError("Select a supported payment method.")
+        if value == PaymentMethod.BANGLA_QR:
+            from apps.core.models import SiteSettings
+
+            if not SiteSettings.get_settings().bangla_qr_code:
+                raise serializers.ValidationError(
+                    "Bangla QR payments are not currently available."
+                )
         return value
 
     def create(self, validated_data):

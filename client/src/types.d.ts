@@ -399,7 +399,7 @@ export interface PaymentCreateData {
     course: string;
     amount: string | number;
     currency: string;
-    payment_method: string;
+    payment_method: 'BKASH' | 'BANGLA_QR';
     transaction_id?: string;
     sender_number?: string;
     promo_code?: string;
@@ -439,6 +439,7 @@ export interface PasswordResetConfirmData {
 export interface SiteSettings {
     bkash_merchant_number: string;
     bkash_qr_code: string | null;
+    bangla_qr_code: string | null;
     quiz_pass_percentage?: number;
     greenweb_sms_token?: string;
     campus_tour_video?: string | null;

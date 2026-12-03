@@ -49,7 +49,7 @@ import { toast } from 'react-hot-toast'
 import { isAxiosError } from 'axios'
 
 type TabType = 'overview' | 'video' | 'album' | 'payment' | 'notifications'
-type SavingSection = 'video' | 'album' | 'bkash' | 'quiz' | null
+type SavingSection = 'video' | 'album' | 'payment' | 'quiz' | null
 
 const SiteSettingsPage: React.FC = () => {
     const location = useLocation()
@@ -94,10 +94,12 @@ const SiteSettingsPage: React.FC = () => {
     const [editTitle, setEditTitle] = useState('')
     const [editCaption, setEditCaption] = useState('')
 
-    // Form state - bKash
+    // Form state - Payment Methods
     const [merchantNumber, setMerchantNumber] = useState('')
     const [qrCodeFile, setQrCodeFile] = useState<File | null>(null)
     const [qrCodePreview, setQrCodePreview] = useState<string | null>(null)
+    const [banglaQrCodeFile, setBanglaQrCodeFile] = useState<File | null>(null)
+    const [banglaQrCodePreview, setBanglaQrCodePreview] = useState<string | null>(null)
 
     // Form state - Quiz & SMS
     const [quizPassPercentage, setQuizPassPercentage] = useState<number>(50)
@@ -127,6 +129,7 @@ const SiteSettingsPage: React.FC = () => {
                 // bKash settings
                 setMerchantNumber(data.bkash_merchant_number || '')
                 setQrCodePreview(data.bkash_qr_code)
+                setBanglaQrCodePreview(data.bangla_qr_code)
                 // Quiz & SMS settings
                 setQuizPassPercentage(data.quiz_pass_percentage ?? 50)
                 setGreenwebSmsToken(data.greenweb_sms_token || '')
@@ -283,6 +286,18 @@ const SiteSettingsPage: React.FC = () => {
             const reader = new FileReader()
             reader.onloadend = () => {
                 setQrCodePreview(reader.result as string)
+            }
+            reader.readAsDataURL(file)
+        }
+    }
+
+    const handleBanglaQrCodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0]
+        if (file) {
+            setBanglaQrCodeFile(file)
+            const reader = new FileReader()
+            reader.onloadend = () => {
+                setBanglaQrCodePreview(reader.result as string)
             }
             reader.readAsDataURL(file)
         }
@@ -478,10 +493,10 @@ const SiteSettingsPage: React.FC = () => {
         }
     }
 
-    // ── Save bKash Section ──────────────────────────────────────────────────
-    const handleSaveBkash = async (e: React.FormEvent) => {
+    // ── Save Payment Settings ───────────────────────────────────────────────
+    const handleSavePaymentSettings = async (e: React.FormEvent) => {
         e.preventDefault()
-        setSavingSection('bkash')
+        setSavingSection('payment')
 
         try {
             const formData = new FormData()
@@ -490,19 +505,30 @@ const SiteSettingsPage: React.FC = () => {
             if (qrCodeFile) {
                 formData.append('bkash_qr_code', qrCodeFile)
             }
+            if (banglaQrCodeFile) {
+                formData.append('bangla_qr_code', banglaQrCodeFile)
+            }
 
             const response = await updateSiteSettings(formData)
             if (response.data.success) {
-                toast.success('bKash payment settings saved successfully!')
+                toast.success('Payment settings saved successfully!')
                 const updated = response.data.data
                 setSettings(updated)
                 setQrCodeFile(null)
                 setQrCodePreview(updated.bkash_qr_code)
+                setBanglaQrCodeFile(null)
+                setBanglaQrCodePreview(updated.bangla_qr_code)
             }
         } catch (error) {
-            let message = 'Failed to save bKash settings'
+            let message = 'Failed to save payment settings'
             if (isAxiosError(error)) {
-                message = error.response?.data?.error?.message || message
+                const errorData = error.response?.data?.error
+                const imageErrors = errorData?.details
+                message =
+                    imageErrors?.bangla_qr_code?.[0]
+                    || imageErrors?.bkash_qr_code?.[0]
+                    || errorData?.message
+                    || message
             }
             toast.error(message)
         } finally {
@@ -747,15 +773,17 @@ const SiteSettingsPage: React.FC = () => {
                                 </div>
                                 <div>
                                     <h3 className="text-base font-bold text-gray-900 group-hover:text-pink-600 transition-colors">
-                                        bKash Payment Details
+                                        Payment Method Settings
                                     </h3>
                                     <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-                                        Configure official merchant account number and dynamic QR code image displayed on the student checkout screen.
+                                        Configure bKash details and upload the Bangla QR image students can select during checkout.
                                     </p>
                                 </div>
                                 <div className="pt-2 text-xs text-gray-600 bg-gray-50 p-3 rounded-xl flex items-center justify-between font-mono">
                                     <span className="font-bold text-gray-900">{merchantNumber || 'No number set'}</span>
-                                    <span className="text-xs font-sans text-pink-600 font-semibold">{qrCodePreview ? 'QR Uploaded' : 'No QR'}</span>
+                                    <span className="text-xs font-sans text-pink-600 font-semibold">
+                                        bKash {qrCodePreview ? 'QR ready' : 'QR not set'} · Bangla QR {banglaQrCodePreview ? 'ready' : 'not set'}
+                                    </span>
                                 </div>
                             </div>
 
@@ -766,7 +794,7 @@ const SiteSettingsPage: React.FC = () => {
                                     onClick={() => navigate('/dashboard/admin/settings/payment')}
                                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#D12053] hover:bg-[#b01742] text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer"
                                 >
-                                    Configure bKash <ChevronRight className="w-3.5 h-3.5" />
+                                    Configure Payments <ChevronRight className="w-3.5 h-3.5" />
                                 </button>
                             </div>
                         </div>
@@ -1396,7 +1424,7 @@ const SiteSettingsPage: React.FC = () => {
             )}
 
             {/* ─────────────────────────────────────────────────────────────────── */}
-            {/* ── TAB 4: PAYMENT DETAILS (BKASH) SUB-MENU ─────────────────────── */}
+            {/* ── TAB 4: PAYMENT SETTINGS SUB-MENU ──────────────────────────── */}
             {/* ─────────────────────────────────────────────────────────────────── */}
             {activeTab === 'payment' && (
                 <div className="max-w-4xl space-y-6 animate-in fade-in duration-200">
@@ -1405,8 +1433,8 @@ const SiteSettingsPage: React.FC = () => {
                             <div className="flex items-center">
                                 <QrCode className="w-5 h-5 text-[#D12053] mr-3" />
                                 <div>
-                                    <h2 className="text-base font-bold text-gray-800">bKash Payment Configuration</h2>
-                                    <p className="text-xs text-gray-500">Merchant details shown on the checkout page for course purchases</p>
+                                    <h2 className="text-base font-bold text-gray-800">Manual Payment Methods</h2>
+                                    <p className="text-xs text-gray-500">Configure the bKash merchant details and Bangla QR image shown at course checkout</p>
                                 </div>
                             </div>
                             {settings?.updated_at && (
@@ -1416,7 +1444,7 @@ const SiteSettingsPage: React.FC = () => {
                             )}
                         </div>
 
-                        <form onSubmit={handleSaveBkash}>
+                        <form onSubmit={handleSavePaymentSettings}>
                             <div className="p-6 sm:p-8 space-y-8">
                                 {/* Merchant Number Input */}
                                 <div className="max-w-md">
@@ -1506,27 +1534,89 @@ const SiteSettingsPage: React.FC = () => {
                                         </div>
                                     </div>
                                 </div>
+
+                                <div className="border-t border-gray-100 pt-8">
+                                    <label className="block text-xs font-bold text-gray-700 mb-3 items-center gap-2">
+                                        <ImageIcon className="w-4 h-4 text-emerald-600" />
+                                        Bangla QR Code Image
+                                    </label>
+
+                                    <div className="flex flex-col md:flex-row gap-8 items-start">
+                                        <div className="w-48 h-48 bg-gray-50 border-2 border-dashed border-gray-200 rounded-2xl flex items-center justify-center relative overflow-hidden group">
+                                            {banglaQrCodePreview ? (
+                                                <>
+                                                    <img
+                                                        src={getMediaUrl(banglaQrCodePreview)}
+                                                        alt="Bangla QR payment code"
+                                                        className="w-full h-full object-contain p-2"
+                                                    />
+                                                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                                        <label className="cursor-pointer bg-white text-gray-900 px-3 py-1.5 rounded-lg text-xs font-bold shadow-lg">
+                                                            Change Image
+                                                            <input type="file" className="hidden" onChange={handleBanglaQrCodeChange} accept="image/*" />
+                                                        </label>
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <div className="text-center p-4">
+                                                    <Upload className="w-10 h-10 text-gray-300 mx-auto mb-2" />
+                                                    <p className="text-[10px] text-gray-400 font-medium">No Bangla QR Uploaded</p>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="flex-1 space-y-4">
+                                            <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100 flex items-start gap-3">
+                                                <Info className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                                                <div className="text-xs text-emerald-800 space-y-1">
+                                                    <p className="font-bold">Bangla QR upload</p>
+                                                    <p className="text-[11px] leading-relaxed">
+                                                        Upload the official payment QR. Students will only see Bangla QR as a checkout option after an image is configured.
+                                                    </p>
+                                                    <p className="text-[11px]">Use a clear, high-contrast image up to 5 MB.</p>
+                                                </div>
+                                            </div>
+
+                                            <label className="inline-flex items-center px-4 py-2.5 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-all cursor-pointer shadow-sm">
+                                                <Upload className="w-4 h-4 mr-2 text-emerald-600" />
+                                                {banglaQrCodePreview ? 'Upload New Bangla QR' : 'Select Bangla QR Image'}
+                                                <input
+                                                    type="file"
+                                                    className="hidden"
+                                                    onChange={handleBanglaQrCodeChange}
+                                                    accept="image/*"
+                                                />
+                                            </label>
+                                            {banglaQrCodeFile && (
+                                                <p className="text-xs text-green-600 font-medium flex items-center gap-1">
+                                                    <CheckCircle2 className="w-3 h-3" />
+                                                    Selected: {banglaQrCodeFile.name}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             {/* Card Footer */}
                             <div className="px-8 py-4 bg-gray-50 border-t border-gray-100 flex items-center justify-between">
                                 <span className="text-xs text-pink-700 flex items-center gap-1.5">
-                                    <AlertCircle className="w-4 h-4" /> Merchant number and QR code appear on the checkout screen.
+                                    <AlertCircle className="w-4 h-4" /> Configured methods appear on the checkout screen.
                                 </span>
                                 <button
                                     type="submit"
-                                    disabled={savingSection === 'bkash'}
+                                    disabled={savingSection === 'payment'}
                                     className="inline-flex items-center px-5 py-2.5 bg-[#D12053] hover:bg-[#b01742] text-white font-bold rounded-xl shadow-md shadow-pink-200 transition-all active:scale-95 disabled:opacity-50 cursor-pointer text-xs"
                                 >
-                                    {savingSection === 'bkash' ? (
+                                    {savingSection === 'payment' ? (
                                         <>
                                             <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                            Saving bKash...
+                                            Saving...
                                         </>
                                     ) : (
                                         <>
                                             <Save className="w-4 h-4 mr-2" />
-                                            Save bKash Settings
+                                            Save Payment Settings
                                         </>
                                     )}
                                 </button>

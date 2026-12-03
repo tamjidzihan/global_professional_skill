@@ -332,6 +332,11 @@ def send_admission_enrollment_notification(payment) -> bool:
             promo_info = f"\n• Promo Code Applied: {payment.metadata.get('promo_code')} (Discount: ৳{payment.metadata.get('discount_amount', '0')})"
 
         created_str = payment.created_at.strftime('%Y-%m-%d %I:%M %p') if getattr(payment, 'created_at', None) else 'Just now'
+        payment_method_label = {
+            "BKASH": "bKash",
+            "BANGLA_QR": "Bangla QR",
+            "PROMO": "Promo code",
+        }.get(payment.payment_method, payment.payment_method or "N/A")
 
         body = (
             f"Dear Admissions Team,\n\n"
@@ -346,7 +351,7 @@ def send_admission_enrollment_notification(payment) -> bool:
             f"• Course Title: {course.title}\n"
             f"• Course Price: ৳{course.price}\n"
             f"• Amount Payable: ৳{payment.amount}{promo_info}\n"
-            f"• Payment Method: {payment.payment_method}\n"
+            f"• Payment Method: {payment_method_label}\n"
             f"• Transaction ID: {payment.transaction_id or 'N/A'}\n"
             f"• Sender Number: {payment.sender_number or 'N/A'}\n"
             f"• Payment Status: {payment.status}\n"

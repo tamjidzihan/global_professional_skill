@@ -13,6 +13,12 @@ class PaymentStatus(models.TextChoices):
     REFUNDED = "REFUNDED", "Refunded"
 
 
+class PaymentMethod(models.TextChoices):
+    BKASH = "BKASH", "bKash"
+    BANGLA_QR = "BANGLA_QR", "Bangla QR"
+    PROMO = "PROMO", "Promo code"
+
+
 class Payment(models.Model):
     """Model to track course payments."""
 
@@ -52,9 +58,10 @@ class Payment(models.Model):
         help_text="Order ID/Payment Intent ID from the provider"
     )
     payment_method = models.CharField(
-        max_length=50, 
+        max_length=50,
+        choices=PaymentMethod.choices,
         blank=True,
-        help_text="e.g., Credit Card, PayPal, etc."
+        help_text="Manual payment method or promo enrollment."
     )
     sender_number = models.CharField(
         max_length=20,

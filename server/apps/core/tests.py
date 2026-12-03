@@ -10,7 +10,7 @@ from django.utils import timezone
 from PIL import Image
 from rest_framework.test import APITestCase
 
-from .models import SpecialOffer
+from .models import SiteSettings, SpecialOffer
 from .serializers import SpecialOfferSerializer
 
 
@@ -165,3 +165,61 @@ class SpecialOfferApiTests(APITestCase):
         )
         self.assertFalse(invalid_dates_serializer.is_valid())
         self.assertIn("end_date", invalid_dates_serializer.errors)
+
+
+class BanglaQrSiteSettingsTests(APITestCase):
+    def setUp(self):
+        media_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(media_directory.cleanup)
+        media_settings = override_settings(MEDIA_ROOT=media_directory.name)
+        media_settings.enable()
+        self.addCleanup(media_settings.disable)
+        self.admin = User.objects.create_user(
+            email="payment-settings-admin@example.com",
+            password="test-password",
+            role="ADMIN",
+        )
+        self.student = User.objects.create_user(
+            email="payment-settings-student@example.com",
+            password="test-password",
+            role="STUDENT",
+        )
+        self.url = reverse("site-settings")
+
+    def test_public_settings_include_bangla_qr_image_url(self):
+        SiteSettings.objects.update_or_create(
+            id=1,
+            defaults={"bangla_qr_code": "settings/payment/bangla-qr.png"},
+        )
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            response.data["data"]["bangla_qr_code"].endswith(
+                "/settings/payment/bangla-qr.png"
+            )
+        )
+
+    def test_admin_can_upload_bangla_qr_image(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.patch(
+            self.url,
+            {"bangla_qr_code": create_test_image()},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(SiteSettings.objects.get(pk=1).bangla_qr_code.name)
+
+    def test_student_cannot_change_bangla_qr_image(self):
+        self.client.force_authenticate(user=self.student)
+
+        response = self.client.patch(
+            self.url,
+            {"bangla_qr_code": create_test_image()},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 403)

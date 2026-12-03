@@ -16,6 +16,12 @@ class SiteSettings(models.Model):
         null=True,
         help_text="Upload the bKash QR code image."
     )
+    bangla_qr_code = models.ImageField(
+        upload_to='settings/payment/',
+        blank=True,
+        null=True,
+        help_text="Upload the Bangla QR code image."
+    )
     
     # Greenweb SMS & Quiz Pass Settings
     quiz_pass_percentage = models.DecimalField(

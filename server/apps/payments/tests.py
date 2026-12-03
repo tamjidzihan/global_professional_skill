@@ -8,6 +8,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseStatus
+from apps.core.models import SiteSettings
 from apps.enrollments.models import Enrollment
 from .models import Payment, PaymentStatus, PromoCode
 
@@ -118,3 +119,84 @@ class PromoCodeCheckoutTests(APITestCase):
         self.assertEqual(payment.status, PaymentStatus.PENDING)
         self.assertEqual(payment.transaction_id, "TEST-TRX-001")
         self.assertEqual(payment.sender_number, "01700000000")
+
+    def test_bangla_qr_payment_accepts_reference_without_sender_number(self):
+        SiteSettings.objects.update_or_create(
+            id=1,
+            defaults={"bangla_qr_code": "settings/payment/bangla-qr.png"},
+        )
+
+        response = self.client.post(
+            "/api/v1/payments/payments/",
+            {
+                "course": str(self.course.id),
+                "amount": "1000.00",
+                "currency": "BDT",
+                "payment_method": "BANGLA_QR",
+                "transaction_id": "BNQR-REF-001",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        payment = Payment.objects.get(user=self.student, course=self.course)
+        self.assertEqual(payment.payment_method, "BANGLA_QR")
+        self.assertEqual(payment.transaction_id, "BNQR-REF-001")
+        self.assertIsNone(payment.sender_number)
+        self.assertEqual(payment.status, PaymentStatus.PENDING)
+
+    def test_bangla_qr_payment_requires_a_reference_id(self):
+        SiteSettings.objects.update_or_create(
+            id=1,
+            defaults={"bangla_qr_code": "settings/payment/bangla-qr.png"},
+        )
+
+        response = self.client.post(
+            "/api/v1/payments/payments/",
+            {
+                "course": str(self.course.id),
+                "amount": "1000.00",
+                "currency": "BDT",
+                "payment_method": "BANGLA_QR",
+                "sender_number": "01700000000",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("transaction_id", response.data["error"]["details"])
+        self.assertFalse(Payment.objects.filter(user=self.student, course=self.course).exists())
+
+    def test_bangla_qr_payment_is_unavailable_without_uploaded_qr(self):
+        response = self.client.post(
+            "/api/v1/payments/payments/",
+            {
+                "course": str(self.course.id),
+                "amount": "1000.00",
+                "currency": "BDT",
+                "payment_method": "BANGLA_QR",
+                "transaction_id": "BNQR-REF-002",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("payment_method", response.data["error"]["details"])
+        self.assertFalse(Payment.objects.filter(user=self.student, course=self.course).exists())
+
+    def test_bkash_still_requires_sender_number(self):
+        response = self.client.post(
+            "/api/v1/payments/payments/",
+            {
+                "course": str(self.course.id),
+                "amount": "1000.00",
+                "currency": "BDT",
+                "payment_method": "BKASH",
+                "transaction_id": "BKASH-TRX-001",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("sender_number", response.data["error"]["details"])
+        self.assertFalse(Payment.objects.filter(user=self.student, course=self.course).exists())

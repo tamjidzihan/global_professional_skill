@@ -21,6 +21,8 @@ import { toast } from 'react-hot-toast';
 import { getSiteSettings, validatePromoCode } from '../../lib/api';
 import { getApiErrorMessage } from '../../lib/errorUtils';
 import type { PaymentCreateData, SiteSettings } from '../../types';
+import bkashLogo from '../../assets/payment/bkash-logo.png';
+import banglaQrLogo from '../../assets/payment/bangla-qr-logo.png';
 
 const CheckoutPage: React.FC = () => {
     const { id } = useParams<{ id: string }>();
@@ -29,7 +31,7 @@ const CheckoutPage: React.FC = () => {
     const { course, fetchCourseDetail, loading: courseLoading, error: courseError } = useCourses();
     const { initiatePayment, loading: paymentLoading } = usePayments();
 
-    const [paymentMethod] = useState<'BKASH'>('BKASH');
+    const [paymentMethod, setPaymentMethod] = useState<'BKASH' | 'BANGLA_QR'>('BKASH');
     const [transactionId, setTransactionId] = useState('');
     const [senderNumber, setSenderNumber] = useState('');
     const [isSuccess, setIsSuccess] = useState(false);
@@ -103,8 +105,10 @@ const CheckoutPage: React.FC = () => {
         if (!course || !user) return;
 
         const isFullyDiscounted = Boolean(appliedPromo && appliedPromo.final_price <= 0);
-        if (!isFullyDiscounted && (!transactionId || !senderNumber)) {
-            toast.error("Please provide both Transaction ID and Sender Number");
+        if (!isFullyDiscounted && (!transactionId.trim() || (paymentMethod === 'BKASH' && !senderNumber.trim()))) {
+            toast.error(paymentMethod === 'BKASH'
+                ? 'Please provide your Transaction ID and bKash sender number.'
+                : 'Please provide your transaction or reference ID.');
             return;
         }
 
@@ -128,8 +132,10 @@ const CheckoutPage: React.FC = () => {
             }
         };
         if (!isFullyDiscounted) {
-            paymentData.transaction_id = transactionId;
-            paymentData.sender_number = senderNumber;
+            paymentData.transaction_id = transactionId.trim();
+            if (senderNumber.trim()) {
+                paymentData.sender_number = senderNumber.trim();
+            }
         }
 
         const result = await initiatePayment(paymentData);
@@ -199,6 +205,7 @@ const CheckoutPage: React.FC = () => {
 
     const currentPriceToPay = appliedPromo ? appliedPromo.final_price : parseFloat(course.price);
     const isFullyDiscounted = Boolean(appliedPromo && currentPriceToPay <= 0);
+    const hasBanglaQrCode = Boolean(siteSettings?.bangla_qr_code);
 
     return (
         <div className="min-h-screen bg-gray-50 pb-20">
@@ -227,29 +234,89 @@ const CheckoutPage: React.FC = () => {
                                     <div>
                                         <h2 className="text-lg font-bold text-emerald-800">Your course is free</h2>
                                         <p className="text-sm text-emerald-700 mt-1">
-                                            Your 100% promo code covers the full price. No bKash payment or transaction details are needed.
+                                            Your 100% promo code covers the full price. No payment or transaction details are needed.
                                         </p>
                                     </div>
                                 </div>
                             </div>
                         ) : (
                         <>
+                        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                            <h2 className="text-sm font-bold text-gray-800">Choose a payment method</h2>
+                            <p className="text-xs text-gray-500 mt-1">Select how you paid for this course.</p>
+                            <div className="grid sm:grid-cols-2 gap-3 mt-4">
+                                <button
+                                    type="button"
+                                    aria-pressed={paymentMethod === 'BKASH'}
+                                    onClick={() => setPaymentMethod('BKASH')}
+                                    className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                                        paymentMethod === 'BKASH'
+                                            ? 'border-pink-400 bg-pink-50 ring-1 ring-pink-200'
+                                            : 'border-gray-200 hover:border-pink-200'
+                                    }`}
+                                >
+                                    <span className="w-12 h-12 bg-white rounded-lg border border-gray-100 p-1.5 flex items-center justify-center shrink-0">
+                                        <img src={bkashLogo} alt="" className="max-w-full max-h-full object-contain" />
+                                    </span>
+                                    <span>
+                                        <span className="block text-sm font-bold text-gray-800">bKash</span>
+                                        <span className="block text-xs text-gray-500">Pay to our merchant</span>
+                                    </span>
+                                </button>
+                                {hasBanglaQrCode && (
+                                    <button
+                                        type="button"
+                                        aria-pressed={paymentMethod === 'BANGLA_QR'}
+                                        onClick={() => setPaymentMethod('BANGLA_QR')}
+                                        className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                                            paymentMethod === 'BANGLA_QR'
+                                                ? 'border-emerald-400 bg-emerald-50 ring-1 ring-emerald-200'
+                                                : 'border-gray-200 hover:border-emerald-200'
+                                        }`}
+                                    >
+                                        <span className="w-12 h-12 bg-white rounded-lg border border-gray-100 p-1.5 flex items-center justify-center shrink-0">
+                                            <img src={banglaQrLogo} alt="" className="max-w-full max-h-full object-contain" />
+                                        </span>
+                                        <span>
+                                            <span className="block text-sm font-bold text-gray-800">Bangla QR</span>
+                                            <span className="block text-xs text-gray-500">Scan with a supported payment app</span>
+                                        </span>
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
                         {/* Step 1: Instructions */}
                         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                            <div className="bg-pink-50 px-6 py-4 border-b border-pink-100 flex items-center">
-                                <QrCode className="w-5 h-5 text-[#D12053] mr-3" />
-                                <h2 className="text-lg font-bold text-[#D12053]">Step 1: Make Payment</h2>
+                            <div className={`px-6 py-4 border-b flex items-center ${
+                                paymentMethod === 'BKASH'
+                                    ? 'bg-pink-50 border-pink-100'
+                                    : 'bg-emerald-50 border-emerald-100'
+                            }`}>
+                                <QrCode className={`w-5 h-5 mr-3 ${
+                                    paymentMethod === 'BKASH' ? 'text-[#D12053]' : 'text-emerald-700'
+                                }`} />
+                                <h2 className={`text-lg font-bold ${
+                                    paymentMethod === 'BKASH' ? 'text-[#D12053]' : 'text-emerald-700'
+                                }`}>Step 1: Pay with {paymentMethod === 'BKASH' ? 'bKash' : 'Bangla QR'}</h2>
                             </div>
 
                             <div className="p-6 grid md:grid-cols-2 gap-8 items-center">
                                 <div className="space-y-4">
-                                    <div className="bg-gray-50 p-4 rounded-lg border border-gray-100">
-                                        <p className="text-sm text-gray-500 mb-1">bKash Merchant Number</p>
-                                        <p className="text-xl font-black text-gray-800 flex items-center gap-2">
-                                            <Phone className="w-5 h-5 text-pink-500" />
-                                            {siteSettings?.bkash_merchant_number || "01XXXXXXXXX"}
-                                        </p>
-                                    </div>
+                                    {paymentMethod === 'BKASH' ? (
+                                        <div className="bg-gray-50 p-4 rounded-lg border border-gray-100">
+                                            <p className="text-sm text-gray-500 mb-1">bKash Merchant Number</p>
+                                            <p className="text-xl font-black text-gray-800 flex items-center gap-2">
+                                                <Phone className="w-5 h-5 text-pink-500" />
+                                                {siteSettings?.bkash_merchant_number || "01XXXXXXXXX"}
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <div className="bg-emerald-50 p-4 rounded-lg border border-emerald-100">
+                                            <p className="text-sm font-semibold text-emerald-800">Pay securely using Bangla QR</p>
+                                            <p className="text-xs text-emerald-700 mt-1">Confirm the recipient shown in your payment app before sending.</p>
+                                        </div>
+                                    )}
 
                                     <div className="space-y-2">
                                         <h4 className="font-bold text-gray-800 flex items-center gap-2">
@@ -257,28 +324,48 @@ const CheckoutPage: React.FC = () => {
                                             Payment Instructions:
                                         </h4>
                                         <ul className="text-sm text-gray-600 space-y-2 list-decimal list-inside">
-                                            <li>Open your <strong>bKash App</strong> or Dial <strong>*247#</strong></li>
-                                            <li>Select <strong>Payment</strong> option</li>
-                                            <li>Enter Merchant Number: <strong>{siteSettings?.bkash_merchant_number || "01XXXXXXXXX"}</strong></li>
-                                            <li>Enter Amount: <strong className="text-[#D12053]">TK. {currentPriceToPay.toLocaleString()}</strong></li>
-                                            <li>Complete the transaction and save the <strong>TrxID</strong></li>
+                                            {paymentMethod === 'BKASH' ? (
+                                                <>
+                                                    <li>Open the <strong>bKash App</strong> or dial <strong>*247#</strong>.</li>
+                                                    <li>Select <strong>Payment</strong> and enter merchant number <strong>{siteSettings?.bkash_merchant_number || "01XXXXXXXXX"}</strong>.</li>
+                                                    <li>Enter the exact amount: <strong className="text-[#D12053]">TK. {currentPriceToPay.toLocaleString()}</strong>.</li>
+                                                    <li>Complete the payment and save the <strong>TrxID</strong>.</li>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <li>Open a bank or payment app that supports Bangla QR.</li>
+                                                    <li>Scan the QR code and confirm the recipient details.</li>
+                                                    <li>Enter the exact amount: <strong className="text-emerald-700">TK. {currentPriceToPay.toLocaleString()}</strong>.</li>
+                                                    <li>Complete the payment and save its <strong>transaction/reference ID</strong>.</li>
+                                                </>
+                                            )}
                                         </ul>
                                     </div>
                                 </div>
 
                                 <div className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-gray-200 rounded-2xl bg-gray-50">
                                     <div className="w-48 h-48 bg-white p-2 rounded-lg shadow-inner mb-4 flex items-center justify-center">
-                                        {siteSettings?.bkash_qr_code ? (
+                                        {paymentMethod === 'BKASH' && siteSettings?.bkash_qr_code ? (
                                             <img
                                                 src={siteSettings.bkash_qr_code}
                                                 alt="bKash QR Code"
+                                                className="w-full h-full object-contain"
+                                            />
+                                        ) : paymentMethod === 'BANGLA_QR' && siteSettings?.bangla_qr_code ? (
+                                            <img
+                                                src={siteSettings.bangla_qr_code}
+                                                alt="Bangla QR payment code"
                                                 className="w-full h-full object-contain"
                                             />
                                         ) : (
                                             <QrCode className="w-32 h-32 text-gray-300" />
                                         )}
                                     </div>
-                                    <p className="text-xs text-gray-500 text-center font-medium">Scan this QR code with bKash App to pay instantly</p>
+                                    <p className="text-xs text-gray-500 text-center font-medium">
+                                        {paymentMethod === 'BKASH'
+                                            ? 'Scan this QR code with the bKash App to pay.'
+                                            : 'Scan this Bangla QR code using a supported payment app.'}
+                                    </p>
                                 </div>
                             </div>
                         </div>
@@ -294,23 +381,27 @@ const CheckoutPage: React.FC = () => {
                                 <div>
                                     <label className="block text-sm font-bold text-gray-700 mb-1.5 items-center gap-2">
                                         <Phone className="w-4 h-4" />
-                                        Your bKash Number
+                                        {paymentMethod === 'BKASH' ? 'Your bKash Number' : 'Payer Phone Number (Optional)'}
                                     </label>
                                     <input
-                                        type="text"
-                                        required
-                                        placeholder="e.g. 01XXXXXXXXX"
+                                        type="tel"
+                                        required={paymentMethod === 'BKASH'}
+                                        placeholder={paymentMethod === 'BKASH' ? 'e.g. 01XXXXXXXXX' : 'Optional'}
                                         value={senderNumber}
                                         onChange={(e) => setSenderNumber(e.target.value)}
                                         className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#0066CC] focus:border-transparent transition-all outline-none"
                                     />
-                                    <p className="text-xs text-gray-400 mt-1">The number you used to send the payment</p>
+                                    <p className="text-xs text-gray-400 mt-1">
+                                        {paymentMethod === 'BKASH'
+                                            ? 'The number you used to send the payment'
+                                            : 'Optional; helps our team match the payment if provided'}
+                                    </p>
                                 </div>
 
                                 <div>
                                     <label className="block text-sm font-bold text-gray-700 mb-1.5 items-center gap-2">
                                         <Hash className="w-4 h-4" />
-                                        Transaction ID (TrxID)
+                                        {paymentMethod === 'BKASH' ? 'Transaction ID (TrxID)' : 'Transaction / Reference ID'}
                                     </label>
                                     <input
                                         type="text"
@@ -320,7 +411,11 @@ const CheckoutPage: React.FC = () => {
                                         onChange={(e) => setTransactionId(e.target.value)}
                                         className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#0066CC] focus:border-transparent transition-all outline-none"
                                     />
-                                    <p className="text-xs text-gray-400 mt-1">Enter the 8-10 digit Transaction ID from your bKash SMS</p>
+                                    <p className="text-xs text-gray-400 mt-1">
+                                        {paymentMethod === 'BKASH'
+                                            ? 'Enter the transaction ID from your bKash SMS'
+                                            : 'Enter the reference shown on your payment receipt'}
+                                    </p>
                                 </div>
 
                                 <div className="bg-amber-50 p-4 rounded-lg border border-amber-100 flex items-start gap-3 mt-6">
@@ -433,7 +528,7 @@ const CheckoutPage: React.FC = () => {
                             <div className="p-6 bg-gray-50 rounded-b-xl">
                                 <button
                                     onClick={handlePayment}
-                                    disabled={paymentLoading || (!isFullyDiscounted && (!transactionId || !senderNumber))}
+                                    disabled={paymentLoading || (!isFullyDiscounted && (!transactionId.trim() || (paymentMethod === 'BKASH' && !senderNumber.trim())))}
                                     className="w-full bg-[#D12053] hover:bg-[#b01a45] text-white py-4 rounded-xl font-bold text-lg shadow-lg shadow-pink-200 transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                 >
                                     {paymentLoading ? (
