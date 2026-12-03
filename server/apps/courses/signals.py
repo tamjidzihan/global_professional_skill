@@ -31,3 +31,10 @@ def delete_course_thumbnail(sender, instance, **kwargs):
     if instance.thumbnail:
         if os.path.isfile(instance.thumbnail.path):
             os.remove(instance.thumbnail.path)
+
+
+@receiver(post_delete, sender="courses.Lesson")
+def delete_lesson_audio(sender, instance, **kwargs):
+    """Remove private audio when its lesson is deleted."""
+    if instance.audio_file:
+        instance.audio_file.delete(save=False)

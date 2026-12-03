@@ -6,6 +6,7 @@ from rest_framework import serializers
 from django.utils.text import slugify
 from django.utils import timezone
 from django.db.models import Q
+from django.db import transaction
 from .models import (
     Category,
     Course,
@@ -18,7 +19,9 @@ from .models import (
     QuizSubmission,
     CourseMaterial,
     CourseAnnouncement,
+    LessonType,
 )
+from .validators import validate_audio_file
 
 # pyrefly: ignore [missing-import]
 from apps.accounts.serializers import UserSerializer
@@ -78,6 +81,14 @@ class CategorySerializer(serializers.ModelSerializer):
 class LessonSerializer(serializers.ModelSerializer):
     """Serializer for Lesson model."""
 
+    audio_file = serializers.FileField(
+        required=False,
+        allow_empty_file=False,
+        write_only=True,
+        validators=[validate_audio_file],
+    )
+    has_audio = serializers.BooleanField(source="audio_file", read_only=True)
+
     class Meta:
         model = Lesson
         fields = (
@@ -88,6 +99,8 @@ class LessonSerializer(serializers.ModelSerializer):
             "content",
             "video_url",
             "video_duration",
+            "audio_file",
+            "has_audio",
             "resources",
             "is_preview",
             "is_completed",
@@ -97,9 +110,50 @@ class LessonSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ("id", "created_at", "updated_at")
 
+    def validate(self, attrs):
+        lesson_type = attrs.get(
+            "lesson_type",
+            self.instance.lesson_type if self.instance else LessonType.VIDEO,
+        )
+        audio_file = attrs.get(
+            "audio_file", self.instance.audio_file if self.instance else None
+        )
+        if lesson_type == LessonType.AUDIO and not audio_file:
+            raise serializers.ValidationError(
+                {"audio_file": "An audio file is required for Audio lessons."}
+            )
+        if lesson_type != LessonType.AUDIO and attrs.get("audio_file"):
+            raise serializers.ValidationError(
+                {"audio_file": "Audio files can only be added to Audio lessons."}
+            )
+        return attrs
+
+    def update(self, instance, validated_data):
+        previous_audio = instance.audio_file
+        previous_name = previous_audio.name if previous_audio else None
+        previous_storage = previous_audio.storage if previous_audio else None
+        next_type = validated_data.get("lesson_type", instance.lesson_type)
+        replacing_audio = "audio_file" in validated_data
+        if instance.audio_file and next_type != LessonType.AUDIO:
+            validated_data["audio_file"] = None
+
+        updated = super().update(instance, validated_data)
+        if (
+            previous_name
+            and previous_storage
+            and (next_type != LessonType.AUDIO or replacing_audio)
+            and updated.audio_file.name != previous_name
+        ):
+            transaction.on_commit(
+                lambda: previous_storage.delete(previous_name)
+            )
+        return updated
+
 
 class LessonListSerializer(serializers.ModelSerializer):
     """Simplified serializer for lesson list."""
+
+    has_audio = serializers.BooleanField(source="audio_file", read_only=True)
 
     class Meta:
         model = Lesson
@@ -108,6 +162,7 @@ class LessonListSerializer(serializers.ModelSerializer):
             "title",
             "lesson_type",
             "video_duration",
+            "has_audio",
             "is_preview",
             "is_completed",
             "order",

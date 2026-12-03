@@ -5,10 +5,11 @@ import { LoaderButton } from '../../../components/ui/LoaderButton';
 import AddLessonForm from '../../../components/AddLessonForm';
 import EditSectionModal from '../../../components/EditSectionModal';
 import EditLessonModal from '../../../components/EditLessonModal';
+import AudioLessonPlayer from '../../../components/AudioLessonPlayer';
 import {
     Edit, Trash2, BookOpen, ChevronDown, ChevronRight,
     Plus, FolderPlus, Layers, AlertCircle, CheckCircle,
-    X, Video, FileText, MonitorPlay, ArrowLeft,
+    X, Video, FileText, MonitorPlay, ArrowLeft, Headphones,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import type { LessonSummary, Section } from '../../../../types';
@@ -19,7 +20,7 @@ import SEO from '../../../components/SEO';
 interface SectionToEdit { id: string; title: string; description?: string; order: number }
 interface LessonToEdit {
     id: string; title: string; lesson_type: string;
-    content?: string; video_url?: string; video_duration?: number;
+    content?: string; video_url?: string; video_duration?: number; has_audio?: boolean;
     is_preview: boolean; order: number;
 }
 
@@ -42,6 +43,7 @@ function StatusBadge({ status }: { status: string }) {
 // ── Lesson type icon ──────────────────────────────────────────────────────────
 function LessonIcon({ type }: { type: string }) {
     if (type === 'VIDEO') return <Video className="w-3.5 h-3.5 text-blue-500 shrink-0" />;
+    if (type === 'AUDIO') return <Headphones className="w-3.5 h-3.5 text-violet-500 shrink-0" />;
     if (type === 'TEXT') return <FileText className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
     return <MonitorPlay className="w-3.5 h-3.5 text-violet-500 shrink-0" />;
 }
@@ -117,7 +119,7 @@ const CurriculumPage: React.FC = () => {
     }, [courseId, fetchCourseDetail]);
 
     const handleEditLessonClick = (lesson: LessonSummary, sectionId: string) => {
-        setLessonToEdit({ id: lesson.id, title: lesson.title, lesson_type: lesson.lesson_type, video_duration: lesson.video_duration, is_preview: lesson.is_preview, order: lesson.order, content: '', video_url: '' });
+        setLessonToEdit({ id: lesson.id, title: lesson.title, lesson_type: lesson.lesson_type, video_duration: lesson.video_duration, has_audio: lesson.has_audio, is_preview: lesson.is_preview, order: lesson.order, content: '', video_url: '' });
         setCurrentSectionIdForLesson(sectionId);
         setIsEditLessonModalOpen(true);
     };
@@ -467,7 +469,17 @@ const CurriculumPage: React.FC = () => {
                                                                 </div>
 
                                                                 {/* Actions */}
-                                                                <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                                                                <div className="flex items-center gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
+                                                                    {lesson.lesson_type === 'AUDIO' && lesson.has_audio && (
+                                                                        <AudioLessonPlayer
+                                                                            courseId={course.id}
+                                                                            sectionId={section.id}
+                                                                            lessonId={lesson.id}
+                                                                            title={lesson.title}
+                                                                            compact
+                                                                            showTitle={false}
+                                                                        />
+                                                                    )}
                                                                     <LoaderButton
                                                                         size="sm"
                                                                         variant="secondary"

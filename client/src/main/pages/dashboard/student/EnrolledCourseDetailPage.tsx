@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
     BookOpen,
@@ -30,6 +30,7 @@ import { useCourseAnnouncements } from '../../../../hooks/useCourseAnnouncements
 import SEO from '../../../components/SEO';
 import LoadingSpinner from '../../../components/ui/LoadingSpinner';
 import { api } from '../../../../lib/api';
+import AudioLessonPlayer from '../../../components/AudioLessonPlayer';
 import type { QuizSubmission } from '../../../../types';
 
 export default function EnrolledCourseDetailPage() {
@@ -41,6 +42,33 @@ export default function EnrolledCourseDetailPage() {
     const [expandedSections, setExpandedSections] = useState<string[]>([]);
     const [quizSubmissions, setQuizSubmissions] = useState<QuizSubmission[]>([]);
     const [loadingQuizzes, setLoadingQuizzes] = useState(false);
+    const activeAudioLessonRef = useRef<string | null>(null);
+    const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+    const playbackRequestRef = useRef(0);
+
+    const requestAudioPlayback = useCallback((
+        lessonId: string,
+        audio: HTMLAudioElement,
+    ) => {
+        const requestId = ++playbackRequestRef.current;
+        activeAudioLessonRef.current = lessonId;
+        if (activeAudioRef.current && activeAudioRef.current !== audio) {
+            activeAudioRef.current.pause();
+        }
+        activeAudioRef.current = audio;
+        return () => playbackRequestRef.current === requestId;
+    }, []);
+
+    const releaseAudioPlayback = useCallback((
+        lessonId: string,
+        audio: HTMLAudioElement | null,
+    ) => {
+        if (activeAudioLessonRef.current !== lessonId) return;
+        if (audio && activeAudioRef.current !== audio) return;
+        playbackRequestRef.current += 1;
+        activeAudioLessonRef.current = null;
+        activeAudioRef.current = null;
+    }, []);
 
     useEffect(() => {
         getMyEnrollments();
@@ -303,15 +331,35 @@ export default function EnrolledCourseDetailPage() {
                                                 <div className="p-0 animate-in fade-in slide-in-from-top-1 duration-200">
                                                     {section.lessons.length > 0 ? (
                                                         section.lessons.map((lesson) => (
-                                                            <div key={lesson.id} className="flex items-center justify-between p-4 hover:bg-gray-50 transition-colors border-b last:border-b-0 border-gray-50 group">
-                                                                <div className="flex items-center gap-3">
-                                                                    <PlayCircle className="w-4 h-4 text-gray-400 group-hover:text-violet-600 transition-colors shrink-0" />
-                                                                    <span className="text-sm text-gray-700">{lesson.title}</span>
+                                                            lesson.lesson_type === 'AUDIO' ? (
+                                                                lesson.has_audio ? (
+                                                                    <AudioLessonPlayer
+                                                                        key={lesson.id}
+                                                                        courseId={course.id}
+                                                                        sectionId={section.id}
+                                                                        lessonId={lesson.id}
+                                                                        title={lesson.title}
+                                                                        compact
+                                                                        onPlaybackRequest={requestAudioPlayback}
+                                                                        onPlaybackEnded={releaseAudioPlayback}
+                                                                    />
+                                                                ) : (
+                                                                    <div key={lesson.id} className="flex items-center gap-3 p-4 border-b border-gray-50 last:border-b-0">
+                                                                        <PlayCircle className="w-4 h-4 text-gray-400 shrink-0" />
+                                                                        <span className="text-sm text-gray-700">{lesson.title}</span>
+                                                                    </div>
+                                                                )
+                                                            ) : (
+                                                                <div key={lesson.id} className="flex items-center justify-between p-4 hover:bg-gray-50 transition-colors border-b last:border-b-0 border-gray-50 group">
+                                                                    <div className="flex items-center gap-3">
+                                                                        <PlayCircle className="w-4 h-4 text-gray-400 group-hover:text-violet-600 transition-colors shrink-0" />
+                                                                        <span className="text-sm text-gray-700">{lesson.title}</span>
+                                                                    </div>
+                                                                    <button className="p-1 rounded-full hover:bg-violet-50 text-gray-300 hover:text-violet-600 transition-all shrink-0">
+                                                                        <CheckCircle className="w-5 h-5" />
+                                                                    </button>
                                                                 </div>
-                                                                <button className="p-1 rounded-full hover:bg-violet-50 text-gray-300 hover:text-violet-600 transition-all shrink-0">
-                                                                    <CheckCircle className="w-5 h-5" />
-                                                                </button>
-                                                            </div>
+                                                            )
                                                         ))
                                                     ) : (
                                                         <div className="p-8 text-center text-sm text-gray-400">

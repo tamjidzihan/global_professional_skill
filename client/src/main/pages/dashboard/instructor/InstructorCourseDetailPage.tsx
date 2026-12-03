@@ -34,6 +34,7 @@ import { toast } from 'react-hot-toast'
 import { extractErrorMessage } from '../../../../lib/errorUtils'
 import SEO from '../../../components/SEO'
 import QuizBreakdownSettings from '../../../components/dashboard/QuizBreakdownSettings'
+import AudioLessonPlayer from '../../../components/AudioLessonPlayer'
 
 // ── Status config ─────────────────────────────────────────────────────────────
 const statusConfig: Record<string, { badge: string; iconColor: string; icon: typeof BookOpen }> = {
@@ -635,11 +636,23 @@ export function InstructorCourseDetailPage() {
                                                                         </span>
                                                                         <span className="text-sm text-gray-700 font-medium">{lesson.title}</span>
                                                                     </div>
-                                                                    {lesson.is_preview && (
-                                                                        <span className="text-[10px] font-bold px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md">
-                                                                            Preview
-                                                                        </span>
-                                                                    )}
+                                                                    <div className="flex items-center gap-2">
+                                                                        {lesson.lesson_type === 'AUDIO' && lesson.has_audio && (
+                                                                            <AudioLessonPlayer
+                                                                                courseId={course.id}
+                                                                                sectionId={section.id}
+                                                                                lessonId={lesson.id}
+                                                                                title={lesson.title}
+                                                                                compact
+                                                                                showTitle={false}
+                                                                            />
+                                                                        )}
+                                                                        {lesson.is_preview && (
+                                                                            <span className="text-[10px] font-bold px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md">
+                                                                                Preview
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
                                                                 </div>
                                                             ))
                                                         ) : (

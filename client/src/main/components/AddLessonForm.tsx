@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useState } from 'react';
-import { PlusCircle, Video, FileText, HelpCircle, ClipboardList, FolderOpen, MonitorPlay } from 'lucide-react';
+import { PlusCircle, Video, FileText, HelpCircle, ClipboardList, FolderOpen, MonitorPlay, Headphones } from 'lucide-react';
 import { useCourses } from '../../hooks/useCourses';
 import { toast } from 'react-hot-toast';
 import type { LessonType } from '../../types';
@@ -15,6 +15,7 @@ interface AddLessonFormProps {
 
 const LESSON_TYPES: { value: LessonType; label: string; icon: React.ReactNode }[] = [
     { value: 'VIDEO', label: 'Video', icon: <Video className="w-3.5 h-3.5" /> },
+    { value: 'AUDIO', label: 'Audio', icon: <Headphones className="w-3.5 h-3.5" /> },
     { value: 'LIVE', label: 'Live', icon: <MonitorPlay className="w-3.5 h-3.5" /> },
     { value: 'TEXT', label: 'Text', icon: <FileText className="w-3.5 h-3.5" /> },
     { value: 'QUIZ', label: 'Quiz', icon: <HelpCircle className="w-3.5 h-3.5" /> },
@@ -25,6 +26,7 @@ const LESSON_TYPES: { value: LessonType; label: string; icon: React.ReactNode }[
 const AddLessonForm: React.FC<AddLessonFormProps> = ({ courseId, sectionId, onSuccess }) => {
     const [showForm, setShowForm] = useState(false);
     const [isAdding, setIsAdding] = useState(false);
+    const [audioFile, setAudioFile] = useState<File | null>(null);
     const [lessonData, setLessonData] = useState({
         title: '', lesson_type: 'VIDEO' as LessonType,
         content: '', video_url: '', video_duration: 0,
@@ -58,6 +60,10 @@ const AddLessonForm: React.FC<AddLessonFormProps> = ({ courseId, sectionId, onSu
             toast.error('Please enter a valid YouTube or Vimeo URL');
             return;
         }
+        if (lessonData.lesson_type === 'AUDIO' && !audioFile) {
+            toast.error('Please select an audio file for this lesson.');
+            return;
+        }
         setIsAdding(true);
         try {
             await addLesson(courseId, sectionId, {
@@ -67,10 +73,12 @@ const AddLessonForm: React.FC<AddLessonFormProps> = ({ courseId, sectionId, onSu
                 content: lessonData.content.trim() || undefined,
                 video_url: lessonData.video_url || undefined,
                 video_duration: lessonData.video_duration || undefined,
+                audio_file: audioFile || undefined,
                 is_preview: lessonData.is_preview,
                 order: lessonData.order,
             });
             setLessonData({ title: '', lesson_type: 'VIDEO', content: '', video_url: '', video_duration: 0, is_preview: false, order: 0 });
+            setAudioFile(null);
             setShowForm(false);
             if (onSuccess) onSuccess();
         } catch (error: any) {
@@ -124,7 +132,10 @@ const AddLessonForm: React.FC<AddLessonFormProps> = ({ courseId, sectionId, onSu
                         {LESSON_TYPES.map(t => (
                             <button
                                 key={t.value} type="button"
-                                onClick={() => setLessonData(p => ({ ...p, lesson_type: t.value }))}
+                                onClick={() => {
+                                    setLessonData(p => ({ ...p, lesson_type: t.value }));
+                                    if (t.value !== 'AUDIO') setAudioFile(null);
+                                }}
                                 disabled={isAdding}
                                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg transition-all duration-150 cursor-pointer ${lessonData.lesson_type === t.value
                                     ? 'bg-violet-600 text-white'
@@ -161,6 +172,21 @@ const AddLessonForm: React.FC<AddLessonFormProps> = ({ courseId, sectionId, onSu
                     </>
                 )}
 
+                {lessonData.lesson_type === 'AUDIO' && (
+                    <div>
+                        <label className={labelCls}>Audio File <span className="text-rose-400 normal-case">*</span></label>
+                        <input
+                            type="file"
+                            accept=".aac,.flac,.m4a,.mp3,.oga,.ogg,.opus,.wav,audio/*"
+                            onChange={(event) => setAudioFile(event.target.files?.[0] || null)}
+                            className={inputCls}
+                            disabled={isAdding}
+                            required
+                        />
+                        <p className="text-[11px] text-gray-400 mt-1">MP3, M4A, AAC, WAV, OGG, OPUS, or FLAC. Maximum 50 MB.</p>
+                    </div>
+                )}
+
                 {/* Content */}
                 {(lessonData.lesson_type === 'TEXT' || lessonData.lesson_type === 'QUIZ') && (
                     <div>
@@ -185,7 +211,11 @@ const AddLessonForm: React.FC<AddLessonFormProps> = ({ courseId, sectionId, onSu
                 {/* Actions */}
                 <div className="flex items-center justify-end gap-2 pt-1">
                     <LoaderButton type="button" variant="secondary" size="sm"
-                        onClick={() => { setShowForm(false); setLessonData({ title: '', lesson_type: 'VIDEO', content: '', video_url: '', video_duration: 0, is_preview: false, order: 0 }); }}
+                        onClick={() => {
+                            setShowForm(false);
+                            setLessonData({ title: '', lesson_type: 'VIDEO', content: '', video_url: '', video_duration: 0, is_preview: false, order: 0 });
+                            setAudioFile(null);
+                        }}
                         disabled={isAdding}
                     >Cancel</LoaderButton>
                     <LoaderButton type="submit" variant="primary" size="sm"

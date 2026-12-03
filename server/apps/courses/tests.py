@@ -1,10 +1,25 @@
+import tempfile
+
 from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from .models import Course, CourseStatus, Quiz, QuizQuestion, QuizSubmission
+from apps.enrollments.models import Enrollment
+
+from .models import (
+    Course,
+    CourseStatus,
+    Lesson,
+    LessonType,
+    Quiz,
+    QuizQuestion,
+    QuizSubmission,
+    Section,
+)
 
 
 User = get_user_model()
@@ -153,6 +168,157 @@ class QuizBreakdownVisibilityTests(TestCase):
 
     def test_breakdown_is_enabled_by_default(self):
         self.assertTrue(self.quiz.show_question_breakdown)
+
+
+class LessonAudioAccessTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.audio_directory = tempfile.TemporaryDirectory()
+        self.audio_storage = Lesson._meta.get_field("audio_file").storage
+        self.original_storage_location = self.audio_storage._location
+        self.original_cached_location = self.audio_storage.__dict__.pop(
+            "location", None
+        )
+        self.audio_storage._location = self.audio_directory.name
+        self.addCleanup(self.restore_audio_storage)
+        self.addCleanup(self.audio_directory.cleanup)
+
+        self.instructor = User.objects.create_user(
+            email="audio-instructor@example.com",
+            password="test-password",
+            role="INSTRUCTOR",
+        )
+        self.student = User.objects.create_user(
+            email="audio-student@example.com",
+            password="test-password",
+            role="STUDENT",
+        )
+        self.course = Course.objects.create(
+            title="Audio lesson course",
+            slug="audio-lesson-course",
+            description="Course description",
+            short_description="Course summary",
+            instructor=self.instructor,
+            price=0,
+            learning_outcomes="Course outcomes",
+        )
+        self.section = Section.objects.create(
+            course=self.course,
+            title="Audio lessons",
+        )
+        self.lesson = Lesson.objects.create(
+            section=self.section,
+            title="Welcome audio",
+            lesson_type=LessonType.AUDIO,
+            is_preview=True,
+        )
+        self.lesson.audio_file.save(
+            "welcome.mp3", ContentFile(b"private audio bytes"), save=True
+        )
+        self.lesson_url = (
+            f"/api/v1/courses/courses/{self.course.id}/sections/"
+            f"{self.section.id}/lessons/"
+        )
+
+    def restore_audio_storage(self):
+        self.audio_storage._location = self.original_storage_location
+        self.audio_storage.__dict__.pop("location", None)
+        if self.original_cached_location is not None:
+            self.audio_storage.__dict__["location"] = self.original_cached_location
+
+    def test_audio_requires_an_enrolled_student_even_for_preview_lessons(self):
+        audio_url = f"{self.lesson_url}{self.lesson.id}/audio/"
+
+        self.client.force_authenticate(user=self.student)
+        response = self.client.get(audio_url)
+        self.assertEqual(response.status_code, 403)
+
+        Enrollment.objects.create(student=self.student, course=self.course)
+        response = self.client.get(audio_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("private audio bytes", b"".join(response.streaming_content).decode())
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+
+        self.client.force_authenticate(user=self.instructor)
+        response = self.client.get(audio_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("private audio bytes", b"".join(response.streaming_content).decode())
+
+        other_instructor = User.objects.create_user(
+            email="other-audio-instructor@example.com",
+            password="test-password",
+            role="INSTRUCTOR",
+        )
+        self.client.force_authenticate(user=other_instructor)
+        response = self.client.get(audio_url)
+        self.assertEqual(response.status_code, 403)
+
+    def test_instructor_can_upload_audio_without_exposing_its_storage_path(self):
+        self.client.force_authenticate(user=self.instructor)
+        response = self.client.post(
+            self.lesson_url,
+            {
+                "section": str(self.section.id),
+                "title": "New audio",
+                "lesson_type": LessonType.AUDIO,
+                "audio_file": SimpleUploadedFile(
+                    "new-audio.mp3", b"uploaded audio", content_type="audio/mpeg"
+                ),
+                "order": 1,
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.data["data"]["has_audio"])
+        self.assertNotIn("audio_file", response.data["data"])
+        self.assertNotIn(self.audio_directory.name, str(response.data))
+
+        created_lesson_id = response.data["data"]["id"]
+        response = self.client.put(
+            f"{self.lesson_url}{created_lesson_id}/",
+            {
+                "section": str(self.section.id),
+                "title": "Updated audio",
+                "lesson_type": LessonType.AUDIO,
+                "audio_file": SimpleUploadedFile(
+                    "replacement.mp3", b"replacement audio", content_type="audio/mpeg"
+                ),
+                "order": 1,
+            },
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["data"]["has_audio"])
+
+        updated_lesson = Lesson.objects.get(id=created_lesson_id)
+        previous_audio_name = updated_lesson.audio_file.name
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.patch(
+                f"{self.lesson_url}{created_lesson_id}/",
+                {"lesson_type": LessonType.TEXT},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 200)
+        updated_lesson.refresh_from_db()
+        self.assertFalse(updated_lesson.audio_file)
+        self.assertFalse(self.audio_storage.exists(previous_audio_name))
+
+    def test_audio_lesson_cannot_be_created_without_a_file(self):
+        self.client.force_authenticate(user=self.instructor)
+        response = self.client.post(
+            self.lesson_url,
+            {
+                "section": str(self.section.id),
+                "title": "Missing audio",
+                "lesson_type": LessonType.AUDIO,
+                "order": 1,
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("audio_file", response.data["error"]["details"])
 
 
 

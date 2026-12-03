@@ -82,7 +82,7 @@ export type CategoryDetailResponse = Category;
 export type DifficultyLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED';
 export type DeliveryMode = 'ONLINE' | 'OFFLINE' | 'BOTH';
 export type CourseStatus = 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'PUBLISHED';
-export type LessonType = 'VIDEO' | 'LIVE' | 'TEXT' | 'QUIZ' | 'ASSIGNMENT' | 'RESOURCE';
+export type LessonType = 'VIDEO' | 'AUDIO' | 'LIVE' | 'TEXT' | 'QUIZ' | 'ASSIGNMENT' | 'RESOURCE';
 
 export interface CoursesSummary {
     id: string;
@@ -134,6 +134,7 @@ export interface LessonSummary {
     title: string;
     lesson_type: LessonType;
     video_duration?: number;
+    has_audio: boolean;
     is_preview: boolean;
     is_completed: boolean;
     order: number;
@@ -253,6 +254,7 @@ export interface Lesson {
     lesson_type: LessonType;
     video_url?: string;
     video_duration?: number;
+    has_audio: boolean;
     content?: string;
     resources?: string | null;
     quiz_data?: any;
@@ -271,6 +273,7 @@ export interface LessonCreateUpdateData {
     video_url?: string;
     video_duration?: number;
     resources?: File | string | null;
+    audio_file?: File;
     is_preview: boolean;
     order: number;
 }

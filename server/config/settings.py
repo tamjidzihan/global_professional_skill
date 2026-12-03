@@ -162,6 +162,12 @@ STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 # Media files
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+PRIVATE_AUDIO_ROOT = Path(
+    os.environ.get(
+        "PRIVATE_AUDIO_ROOT",
+        str(BASE_DIR / "media" / "private_media" / "course_audio"),
+    )
+)
 
 
 # Default primary key field type

@@ -8,6 +8,8 @@ from django.utils import timezone
 from apps.accounts.models import User
 import uuid
 from typing import TYPE_CHECKING
+from .storage import PrivateAudioStorage
+from .validators import validate_audio_file
 
 if TYPE_CHECKING:
     from django.db.models.manager import RelatedManager
@@ -388,6 +390,7 @@ class LessonType(models.TextChoices):
     """Lesson type choices."""
 
     VIDEO = "VIDEO", "Video"
+    AUDIO = "AUDIO", "Audio"
     LIVE = "LIVE", "Live"
     TEXT = "TEXT", "Text/Article"
     QUIZ = "QUIZ", "Quiz"
@@ -414,6 +417,14 @@ class Lesson(models.Model):
     )
     video_duration = models.PositiveIntegerField(
         default=0, help_text="Video duration in seconds"
+    )
+    audio_file = models.FileField(
+        upload_to="lessons/",
+        storage=PrivateAudioStorage(),
+        validators=[validate_audio_file],
+        null=True,
+        blank=True,
+        help_text="Private audio file for enrolled students",
     )
 
     # Resources

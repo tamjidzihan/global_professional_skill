@@ -228,6 +228,8 @@ export const endpoints = {
             `/courses/courses/${courseId}/sections/${sectionId}/lessons/${lessonId}/`,
         toggleComplete: (courseId: string, sectionId: string, lessonId: string) =>
             `/courses/courses/${courseId}/sections/${sectionId}/lessons/${lessonId}/toggle-complete/`,
+        audio: (courseId: string, sectionId: string, lessonId: string) =>
+            `/courses/courses/${courseId}/sections/${sectionId}/lessons/${lessonId}/audio/`,
     },
     enrollments: {
         enroll: '/enrollments/enrollments/',
@@ -598,8 +600,27 @@ export const getLessons = <T = ApiResponse<Lesson[]>>(
 export const getLessonDetail = (courseId: string, sectionId: string, lessonId: string): Promise<AxiosResponse<ApiResponse<Lesson>>> =>
     api.get<ApiResponse<Lesson>>(endpoints.lessons.detail(courseId, sectionId, lessonId));
 
+const toLessonFormData = (
+    data: LessonCreateUpdateData | Partial<LessonCreateUpdateData>,
+): FormData => {
+    const formData = new FormData();
+    Object.entries(data).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+            formData.append(key, value instanceof File ? value : String(value));
+        }
+    });
+    return formData;
+};
+
+const containsFile = (data: LessonCreateUpdateData | Partial<LessonCreateUpdateData>) =>
+    typeof File !== 'undefined' &&
+    Object.values(data).some((value) => value instanceof File);
+
 export const createLesson = (courseId: string, sectionId: string, data: LessonCreateUpdateData): Promise<AxiosResponse<ApiResponse<Lesson>>> =>
-    api.post<ApiResponse<Lesson>>(endpoints.lessons.create(courseId, sectionId), data);
+    api.post<ApiResponse<Lesson>>(
+        endpoints.lessons.create(courseId, sectionId),
+        containsFile(data) ? toLessonFormData(data) : data,
+    );
 
 export const updateLesson = (
     courseId: string,
@@ -607,7 +628,19 @@ export const updateLesson = (
     lessonId: string,
     data: Partial<LessonCreateUpdateData>
 ): Promise<AxiosResponse<ApiResponse<Lesson>>> =>
-    api.put<ApiResponse<Lesson>>(endpoints.lessons.update(courseId, sectionId, lessonId), data);
+    api.put<ApiResponse<Lesson>>(
+        endpoints.lessons.update(courseId, sectionId, lessonId),
+        containsFile(data) ? toLessonFormData(data) : data,
+    );
+
+export const getLessonAudio = (
+    courseId: string,
+    sectionId: string,
+    lessonId: string,
+): Promise<AxiosResponse<Blob>> =>
+    api.get<Blob>(endpoints.lessons.audio(courseId, sectionId, lessonId), {
+        responseType: 'blob',
+    });
 
 
 export const deleteLesson = (courseId: string, sectionId: string, lessonId: string): Promise<AxiosResponse<void>> =>

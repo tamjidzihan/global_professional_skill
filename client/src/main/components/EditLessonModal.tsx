@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import {
     X, Video, FileText, HelpCircle, ClipboardList,
-    FolderOpen, AlertCircle, Save, BookOpen, MonitorPlay,
+    FolderOpen, AlertCircle, Save, BookOpen, MonitorPlay, Headphones,
 } from 'lucide-react';
 import { useCourses } from '../../hooks/useCourses';
 import { toast } from 'react-hot-toast';
@@ -15,6 +15,7 @@ interface EditLessonModalProps {
     lesson: {
         id: string; title: string; lesson_type: string;
         content?: string; video_url?: string; video_duration?: number;
+        has_audio?: boolean;
         is_preview: boolean; order: number;
     };
     onClose: () => void;
@@ -22,6 +23,7 @@ interface EditLessonModalProps {
 
 const LESSON_TYPES: { value: LessonType; label: string; icon: React.ReactNode }[] = [
     { value: 'VIDEO', label: 'Video', icon: <Video className="w-3.5 h-3.5" /> },
+    { value: 'AUDIO', label: 'Audio', icon: <Headphones className="w-3.5 h-3.5" /> },
     { value: 'LIVE', label: 'Live', icon: <MonitorPlay className="w-3.5 h-3.5" /> },
     { value: 'TEXT', label: 'Text', icon: <FileText className="w-3.5 h-3.5" /> },
     { value: 'QUIZ', label: 'Quiz', icon: <HelpCircle className="w-3.5 h-3.5" /> },
@@ -32,6 +34,7 @@ const LESSON_TYPES: { value: LessonType; label: string; icon: React.ReactNode }[
 const EditLessonModal: React.FC<EditLessonModalProps> = ({ courseId, sectionId, lesson, onClose }) => {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [validationError, setValidationError] = useState<string | null>(null);
+    const [audioFile, setAudioFile] = useState<File | null>(null);
     const [lessonData, setLessonData] = useState({
         title: lesson.title,
         lesson_type: lesson.lesson_type as LessonType,
@@ -77,6 +80,10 @@ const EditLessonModal: React.FC<EditLessonModalProps> = ({ courseId, sectionId, 
             setValidationError('Please enter a valid YouTube or Vimeo URL');
             return;
         }
+        if (lessonData.lesson_type === 'AUDIO' && !lesson.has_audio && !audioFile) {
+            setValidationError('Please select an audio file for this lesson.');
+            return;
+        }
         setIsSubmitting(true);
         try {
             await editLesson(courseId, sectionId, lesson.id, {
@@ -86,6 +93,7 @@ const EditLessonModal: React.FC<EditLessonModalProps> = ({ courseId, sectionId, 
                 content: lessonData.content.trim() || undefined,
                 video_url: lessonData.video_url || undefined,
                 video_duration: lessonData.video_duration || undefined,
+                audio_file: audioFile || undefined,
                 is_preview: lessonData.is_preview,
                 order: lessonData.order,
             });
@@ -174,7 +182,10 @@ const EditLessonModal: React.FC<EditLessonModalProps> = ({ courseId, sectionId, 
                                     {LESSON_TYPES.map(type => (
                                         <button
                                             key={type.value} type="button"
-                                            onClick={() => setLessonData(p => ({ ...p, lesson_type: type.value }))}
+                                            onClick={() => {
+                                                setLessonData(p => ({ ...p, lesson_type: type.value }));
+                                                if (type.value !== 'AUDIO') setAudioFile(null);
+                                            }}
                                             disabled={isSubmitting}
                                             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-lg transition-all duration-150 cursor-pointer ${lessonData.lesson_type === type.value
                                                     ? 'bg-violet-600 text-white'
@@ -211,6 +222,24 @@ const EditLessonModal: React.FC<EditLessonModalProps> = ({ courseId, sectionId, 
                                             />
                                         </div>
                                     </>
+                                )}
+
+                                {lessonData.lesson_type === 'AUDIO' && (
+                                    <div>
+                                        <label className={labelCls}>Audio File {!lesson.has_audio && <span className="text-rose-400 normal-case">*</span>}</label>
+                                        {lesson.has_audio && !audioFile && (
+                                            <p className="text-xs text-emerald-700 mb-2">An audio file is already uploaded. Select a replacement only if needed.</p>
+                                        )}
+                                        <input
+                                            type="file"
+                                            accept=".aac,.flac,.m4a,.mp3,.oga,.ogg,.opus,.wav,audio/*"
+                                            onChange={(event) => setAudioFile(event.target.files?.[0] || null)}
+                                            className={inputCls}
+                                            disabled={isSubmitting}
+                                            required={!lesson.has_audio}
+                                        />
+                                        <p className="text-[11px] text-gray-400 mt-1">MP3, M4A, AAC, WAV, OGG, OPUS, or FLAC. Maximum 50 MB.</p>
+                                    </div>
                                 )}
 
                                 {showContent && (

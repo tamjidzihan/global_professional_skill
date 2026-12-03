@@ -6,6 +6,7 @@ from rest_framework import serializers, viewsets, status, generics
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from django.http import FileResponse
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django.db import transaction
@@ -878,6 +879,8 @@ class LessonViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         """Check enrollment for retrieve, or instructor/admin for CUD."""
+        if self.action == "audio":
+            return [IsAuthenticated()]
         if self.action == "retrieve":
             return [IsEnrolledOrInstructor()]
         return [IsCourseInstructorOrAdmin()]
@@ -888,6 +891,57 @@ class LessonViewSet(viewsets.ModelViewSet):
         return Lesson.objects.filter(section_id=section_id).select_related(
             "section__course"
         )
+
+    @action(detail=True, methods=["get"], url_path="audio")
+    def audio(self, request, *args, **kwargs):
+        """Stream audio only to an enrolled student or authorized course staff."""
+        lesson = self.get_object()
+        if (
+            str(lesson.section.course_id) != str(self.kwargs.get("course_pk"))
+            or lesson.lesson_type != "AUDIO"
+            or not lesson.audio_file
+        ):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        from apps.enrollments.models import Enrollment
+
+        course = lesson.section.course
+        is_course_staff = (
+            request.user.role == "ADMIN"
+            or course.instructor_id == request.user.id
+            or course.coordinators.filter(id=request.user.id).exists()
+        )
+        is_enrolled_student = (
+            request.user.role == "STUDENT"
+            and Enrollment.objects.filter(
+                student=request.user, course=course
+            ).exists()
+        )
+        if not (is_course_staff or is_enrolled_student):
+            return Response(
+                {"detail": "You are not authorized to listen to this lesson."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            audio_stream = lesson.audio_file.open("rb")
+        except FileNotFoundError:
+            logger.exception("Audio file is missing for lesson %s", lesson.id)
+            return Response(
+                {"detail": "The lesson audio is currently unavailable."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        import mimetypes
+
+        content_type = mimetypes.guess_type(lesson.audio_file.name)[0]
+        response = FileResponse(
+            audio_stream,
+            content_type=content_type or "application/octet-stream",
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
@@ -903,6 +957,24 @@ class LessonViewSet(viewsets.ModelViewSet):
                 "data": serializer.data,
             },
             status=status.HTTP_201_CREATED,
+        )
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        """Update lesson while preserving the API response shape used by clients."""
+        partial = kwargs.pop("partial", False)
+        lesson = self.get_object()
+        serializer = self.get_serializer(
+            lesson, data=request.data, partial=partial
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(
+            {
+                "success": True,
+                "message": "Lesson updated successfully.",
+                "data": serializer.data,
+            }
         )
 
     @action(detail=True, methods=["post"], url_path="toggle-complete")
